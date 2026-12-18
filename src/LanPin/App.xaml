@@ -2,19 +2,20 @@
  <Application.Resources><ResourceDictionary>
   <ResourceDictionary.MergedDictionaries><XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/></ResourceDictionary.MergedDictionaries>
   <ResourceDictionary.ThemeDictionaries>
-   <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="AppAccentSubtleBrush" Color="#12AD714D"/><SolidColorBrush x:Key="AppAccentStrokeBrush" Color="#38AD714D"/><SolidColorBrush x:Key="AppComposerBrush" Color="#D9FCFCFA"/><Color x:Key="SystemAccentColor">#AD532C</Color><SolidColorBrush x:Key="AppSurfaceBrush" Color="#F5F6F5"/><SolidColorBrush x:Key="AppSubtleBrush" Color="#535B64"/><SolidColorBrush x:Key="AppCodeBrush" Color="#F0F1F0"/><SolidColorBrush x:Key="AppAccentBrush" Color="#9B471F"/></ResourceDictionary>
+   <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="AppAccentSubtleBrush" Color="#20BA7346"/><SolidColorBrush x:Key="AppAccentStrokeBrush" Color="#60BA7346"/><SolidColorBrush x:Key="AppComposerBrush" Color="#E8FFFCFA"/><Color x:Key="SystemAccentColor">#AA5C31</Color><SolidColorBrush x:Key="AppSurfaceBrush" Color="#EAF3FC"/><SolidColorBrush x:Key="AppSubtleBrush" Color="#536577"/><SolidColorBrush x:Key="AppCodeBrush" Color="#E2EDF8"/><SolidColorBrush x:Key="AppAccentBrush" Color="#925027"/></ResourceDictionary>
    <ResourceDictionary x:Key="Default"><SolidColorBrush x:Key="AppAccentSubtleBrush" Color="#18D09B77"/><SolidColorBrush x:Key="AppAccentStrokeBrush" Color="#40D09B77"/><SolidColorBrush x:Key="AppComposerBrush" Color="#A634322F"/><Color x:Key="SystemAccentColor">#DD9463</Color><SolidColorBrush x:Key="AppSurfaceBrush" Color="#252321"/><SolidColorBrush x:Key="AppSubtleBrush" Color="#B5AAA0"/><SolidColorBrush x:Key="AppCodeBrush" Color="#211F1D"/><SolidColorBrush x:Key="AppAccentBrush" Color="#F1B185"/></ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
 
   <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/HarmonyOS_Sans_SC_Regular.ttf#HarmonyOS Sans SC</FontFamily>
   <CornerRadius x:Key="ControlCornerRadius">9</CornerRadius>
-  <Color x:Key="SystemAccentColorLight1">#D39A77</Color>
-  <Color x:Key="SystemAccentColorLight2">#E4BFA6</Color>
-  <Color x:Key="SystemAccentColorLight3">#F1DACA</Color>
-  <Color x:Key="SystemAccentColorDark1">#A96D48</Color>
-  <Color x:Key="SystemAccentColorDark2">#8F5637</Color>
-  <Color x:Key="SystemAccentColorDark3">#74412A</Color>
+  <Color x:Key="SystemAccentColorLight1">#C58053</Color>
+  <Color x:Key="SystemAccentColorLight2">#E6B18B</Color>
+  <Color x:Key="SystemAccentColorLight3">#F7DDC8</Color>
+  <Color x:Key="SystemAccentColorDark1">#99502D</Color>
+  <Color x:Key="SystemAccentColorDark2">#834326</Color>
+  <Color x:Key="SystemAccentColorDark3">#6E381F</Color>
+  <Style x:Key="MacaronPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="Background" Value="#F4C5A8"/><Setter Property="Foreground" Value="#4A3529"/><Setter Property="BorderBrush" Value="#EAB796"/><Setter Property="CornerRadius" Value="12"/></Style>
   <Style x:Key="QuietButtonStyle" TargetType="Button">
    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
    <Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="10,7"/>

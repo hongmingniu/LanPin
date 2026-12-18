@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using Microsoft.UI.Xaml;
@@ -32,6 +32,7 @@ static class UiChecks
     public static async Task Run(MainWindow window,string output)
     {
         output=Path.GetFullPath(output);Directory.CreateDirectory(output);report=Path.Combine(output,"ui-check-result.txt");
+        window.SetConnectionMode(2);
         Check(typeof(Window).Assembly.GetName().Name=="Microsoft.WinUI"&&window is Window,"Window and controls run on actual WinUI 3");
         Check(!AppDomain.CurrentDomain.GetAssemblies().Any(x=>x.GetName().Name is "PresentationFramework" or "PresentationCore"),"WPF assemblies are not loaded");
         Check(window.ExtendsContentIntoTitleBar,"Content extends into the native WinUI title bar");
@@ -80,6 +81,14 @@ static class UiChecks
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1200*scale),(int)(800*scale)));window.SetPreviewAppearance(new Appearance{DesktopGlass=false});window.ShowPage(0);
         await NetworkFlow(output);
         await Snapshot(window,Path.Combine(output,"06-final-home.png"));
+        window.SetPreviewAppearance(new Appearance{Theme="dark",DesktopGlass=false});window.ShowPage(0);window.SetRole(true);window.SetConnectionMode(0);
+        Check(window.AddressBox.Visibility==Visibility.Collapsed&&window.ServerBox.Visibility==Visibility.Visible,"Automatic mode hides direct IP input and exposes creator coordinator settings");
+        Check(window.ShareBox.IsReadOnly&&window.AccessBox is PasswordBox,"Creator shares generated information and keeps service access code masked");
+        window.ServerBox.Text="wss://coord.example/lanpin/connect";window.OpenConnectionDrawer();await Snapshot(window,Path.Combine(output,"10-smart-share.png"));
+        window.SetRole(false);Check(!window.ShareBox.IsReadOnly&&window.ServerBox.Visibility==Visibility.Collapsed&&window.AccessBox.Visibility==Visibility.Collapsed,"LAN access role needs only the full share string, not coordinator administrator access");
+        await Snapshot(window,Path.Combine(output,"11-smart-join.png"));window.SetRole(true);window.SetConnectionMode(1);
+        Check(window.PathText.Text.Contains("中继"),"Relay-only mode is visible in connection status");
+        window.SetConnectionMode(0);window.Drawer.IsPaneOpen=false;await Snapshot(window,Path.Combine(output,"12-v060-dark-home.png"));
         await File.WriteAllLinesAsync(report,results);
     }
     static async Task WaitFor(Func<bool> predicate,CancellationToken token){while(!predicate())await Task.Delay(40,token);}
@@ -88,17 +97,17 @@ static class UiChecks
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(25));var ct=deadline.Token;
         var joiner=new MainWindow(new AppearanceStore(Path.Combine(output,"joiner-profile")),true);var access=new MainWindow(new AppearanceStore(Path.Combine(output,"access-profile")),true);
         joiner.Activate();access.Activate();await Task.WhenAll(joiner.Loaded,access.Loaded);
-        var nic=new LanInterface("Loopback test",IPAddress.Loopback,IPAddress.Parse("255.0.0.0"));foreach(var window in new[]{joiner,access}){window.NetworkChoice.Items.Clear();window.NetworkChoice.Items.Add(nic);window.NetworkChoice.SelectedIndex=0;}
-        var probe=new TcpListener(IPAddress.IPv6Loopback,0);probe.Start();int port=((IPEndPoint)probe.LocalEndpoint).Port;probe.Stop();var game=new TcpListener(IPAddress.Loopback,0);game.Start();int gamePort=((IPEndPoint)game.LocalEndpoint).Port;
+        var testInterface=Environment.GetEnvironmentVariable("LANPIN_TEST_INTERFACE");var nic=string.IsNullOrWhiteSpace(testInterface)?new LanInterface("Loopback test",IPAddress.Loopback,IPAddress.Parse("255.0.0.0")):LanInterface.All().Single(n=>n.Address.ToString()==testInterface);foreach(var window in new[]{joiner,access}){window.NetworkChoice.Items.Clear();window.NetworkChoice.Items.Add(nic);window.NetworkChoice.SelectedIndex=0;}
+        var probe=new TcpListener(IPAddress.IPv6Loopback,0);probe.Start();int port=((IPEndPoint)probe.LocalEndpoint).Port;probe.Stop();var game=new TcpListener(nic.Address,0);game.Start();int gamePort=((IPEndPoint)game.LocalEndpoint).Port;
         try
         {
-            joiner.AddressBox.Text="::1";joiner.PortBox.Text=port.ToString();await joiner.StartAsync(true);await WaitFor(()=>joiner.StateTitle.Text=="等待朋友接入",ct);
+            joiner.SetConnectionMode(2);access.SetConnectionMode(2);joiner.AddressBox.Text="::1";joiner.PortBox.Text=port.ToString();await joiner.StartAsync(true);await WaitFor(()=>joiner.StateTitle.Text=="等待朋友接入",ct);
             Check(joiner.PinBox.Text.Replace("-","").Length==32&&joiner.CopyButton.IsEnabled,"WinUI share action generates a 128-bit PIN and enables copying");
             access.SetRole(false);access.AddressBox.Text="::1";access.PortBox.Text=port.ToString();access.PinBox.Text=joiner.PinBox.Text;await access.StartAsync(true);
             await WaitFor(()=>joiner.StateTitle.Text=="已安全连接"&&access.StateTitle.Text=="已安全连接",ct);Check(true,"Two WinUI window controllers pair through real IPv6 TLS");
             while(joiner.DiscoveredWorlds.Count==0||access.DiscoveredWorlds.Count==0){await Discovery.Announce(nic,"WinUI integration world",gamePort,ct);await Task.Delay(150,ct);}
             Check(joiner.DiscoveredWorlds.Count==1&&access.DiscoveredWorlds.Count==1,"Real Minecraft-format multicast populates both native world lists");
-            var mapped=IPEndPoint.Parse(joiner.DiscoveredWorlds.Single().Endpoint);Check(mapped.Port!=gamePort&&mapped.Address.Equals(IPAddress.Loopback),"World entry exposes the actual local tunnel endpoint");
+            var mapped=IPEndPoint.Parse(joiner.DiscoveredWorlds.Single().Endpoint);Check(mapped.Port!=gamePort&&mapped.Address.Equals(nic.Address),"World entry exposes the actual local tunnel endpoint");
             byte[] payload=RandomNumberGenerator.GetBytes(65536),received=new byte[payload.Length];var echo=Task.Run(async()=>{using var accepted=await game.AcceptTcpClientAsync(ct);var data=new byte[payload.Length];var stream=accepted.GetStream();await stream.ReadExactlyAsync(data,ct);await stream.WriteAsync(data,ct);},ct);
             using(var client=new TcpClient(AddressFamily.InterNetwork)){await client.ConnectAsync(mapped,ct);var stream=client.GetStream();await stream.WriteAsync(payload,ct);await stream.ReadExactlyAsync(received,ct);}await echo;Check(payload.AsSpan().SequenceEqual(received),"WinUI-started tunnel forwards exact game TCP payload bytes");
             await joiner.StopAsync();await access.StopAsync();Check(joiner.PinBox.Text.Length==0&&access.PinBox.Text.Length==0&&!joiner.CopyButton.IsEnabled&&joiner.DiscoveredWorlds.Count==0&&access.DiscoveredWorlds.Count==0,"Stop clears PIN, sharing actions and world lists in both WinUI windows");

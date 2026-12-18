@@ -55,18 +55,32 @@ sealed class Session : IAsyncDisposable
     IPAddress? activeAddress;
     int port;
     LanInterface? nic;
+    IStreamLink? link;
+    readonly Func<CancellationToken,Task<IStreamLink>>? linkFactory;
+    public CancellationToken StopToken=>stop.Token;
     public Session(Action<string> log, Action<string> gameLog, Action<WorldNotice>? worldChanged = null) { this.log = log; this.gameLog = gameLog; this.worldChanged = worldChanged; }
+    public Session(Action<string> log,Action<string> gameLog,Action<WorldNotice>? worldChanged,Func<CancellationToken,Task<IStreamLink>> linkFactory):this(log,gameLog,worldChanged){this.linkFactory=linkFactory;}
     void Track(Task task)
     {
         int id = Interlocked.Increment(ref taskId); tasks[id] = task;
         _ = task.ContinueWith(t => { tasks.TryRemove(id, out _); if (t.IsFaulted && !stop.IsCancellationRequested) log(t.Exception!.GetBaseException().Message); }, TaskScheduler.Default);
     }
-    public async Task Share(string code, int listenPort, LanInterface lan)
+    public async Task Share(string code, int listenPort, LanInterface lan, bool ipv4Only = false)
     {
         pin = Protocol.Pin(code); port = listenPort; nic = lan; certificate = Protocol.Certificate();
-        listener = new TcpListener(IPAddress.IPv6Any, port);
-        listener.Server.DualMode = false; listener.Start(16);
-        log($"等待存档接入方连接，IPv6 TCP 端口 {port}。PIN 在等待 10 分钟后失效，配对成功后仅供当前连接使用。");
+        if(linkFactory!=null)
+        {
+            link=await linkFactory(stop.Token);log("传输已建立："+link.PathName);
+            while(!stop.IsCancellationRequested)
+            {
+                var stream=await link.Accept(stop.Token);
+                if(!await handshakes.WaitAsync(0,stop.Token)){stream.Dispose();continue;}
+                Track(AcceptStream(stream,stream));
+            }
+            return;
+        }
+        listener = DirectListener.Start(port, ipv4Only);
+        log($"等待存档接入方连接，{(listener.Server.AddressFamily == AddressFamily.InterNetwork ? "IPv4" : "IPv4/IPv6")} TCP 端口 {port}。PIN 在等待 10 分钟后失效，配对成功后仅供当前连接使用。");
         var expires = DateTime.UtcNow.AddMinutes(10);
         using var lifetime = stop.Token.Register(() => listener.Stop());
         while (!stop.IsCancellationRequested)
@@ -81,12 +95,16 @@ sealed class Session : IAsyncDisposable
     }
     async Task Accept(TcpClient client)
     {
+        client.NoDelay=true;
+        await AcceptStream(client.GetStream(),client);
+    }
+    async Task AcceptStream(Stream network,IDisposable owner)
+    {
         SslStream? tls = null; bool handedOff = false;
         try
         {
-            client.NoDelay = true;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); timeout.CancelAfter(10000);
-            tls = new SslStream(client.GetStream(), false);
+            tls = new SslStream(network, false);
             await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 }, timeout.Token);
             await Protocol.Authenticate(tls, pin, true, certificate!.RawData, timeout.Token);
             var hello = JsonSerializer.Deserialize<Message>(await Protocol.ReadFrame(tls, timeout.Token));
@@ -114,13 +132,14 @@ sealed class Session : IAsyncDisposable
             }
             finally { control = null; stop.Cancel(); }
         }
-        finally { if (!handedOff) { tls?.Dispose(); client.Dispose(); } handshakes.Release(); }
+        finally { if (!handedOff) { tls?.Dispose(); owner.Dispose(); } handshakes.Release(); }
     }
     public async Task Join(string address, string code, int listenPort, LanInterface lan, Game? manual = null)
     {
-        if (!IPAddress.TryParse(address.Trim().Trim('[', ']'), out activeAddress) || activeAddress.AddressFamily != AddressFamily.InterNetworkV6)
-            throw new ArgumentException("请输入加入方的 IPv6 地址，不带端口");
+        if (linkFactory==null&&(!IPAddress.TryParse(address.Trim().Trim('[', ']'), out activeAddress) || activeAddress.AddressFamily is not (AddressFamily.InterNetwork or AddressFamily.InterNetworkV6)))
+            throw new ArgumentException("请输入加入方的 IPv4 或 IPv6 地址，不带端口");
         pin = Protocol.Pin(code); port = listenPort; nic = lan;
+        if(linkFactory!=null){link=await linkFactory(stop.Token);log("传输已建立："+link.PathName);}
         var tls = await Dial(stop.Token);
         using var channel = new Channel(tls); control = channel;
         await channel.Send(new("control"), stop.Token);
@@ -163,18 +182,24 @@ sealed class Session : IAsyncDisposable
     async Task<SslStream> Dial(CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(10000);
-        var client = new TcpClient(AddressFamily.InterNetworkV6) { NoDelay = true };
+        TcpClient? client = null;
         SslStream? tls = null;
         try
         {
-            await client.ConnectAsync(activeAddress!, port, timeout.Token);
+            Stream network;
+            if(link!=null)network=await link.Open(timeout.Token);
+            else
+            {
+                client=new TcpClient(activeAddress!.AddressFamily){NoDelay=true};
+                await client.ConnectAsync(activeAddress!,port,timeout.Token);network=client.GetStream();
+            }
             // The self-signed certificate is authenticated by the subsequent certificate-bound PIN proofs.
-            tls = new SslStream(client.GetStream(), false, (_, _, _, _) => true);
+            tls = new SslStream(network, false, (_, _, _, _) => true);
             await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "LanPin", EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 }, timeout.Token);
             await Protocol.Authenticate(tls, pin, false, tls.RemoteCertificate!.GetRawCertData(), timeout.Token);
             return tls;
         }
-        catch { tls?.Dispose(); client.Dispose(); throw; }
+        catch { tls?.Dispose(); client?.Dispose(); throw; }
     }
     async Task ConnectGame(string id, Game game)
     {
@@ -272,6 +297,7 @@ sealed class Session : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         RequestStop();
+        if(link!=null)await link.DisposeAsync();
         while (!tasks.IsEmpty) await Task.WhenAll(tasks.Values.Select(async t => { try { await t; } catch { } }));
         foreach (var item in pending.Values) if (item.Task.IsCompletedSuccessfully) item.Task.Result.Dispose();
         pending.Clear(); certificate?.Dispose(); CryptographicOperations.ZeroMemory(pin);

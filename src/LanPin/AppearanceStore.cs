@@ -7,7 +7,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 namespace LanPin.Desktop;
 public sealed record Appearance
 {
-    public string Theme{get;init;}="system";
+    public string Theme{get;init;}="light";
     public string? Wallpaper{get;init;}
     public string Palette{get;init;}="Forest";
     public double Blur{get;init;}=7;

@@ -18,6 +18,7 @@ static class SelfTest
     }
     public static async Task Run()
     {
+        results.Clear();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = deadline.Token;
         Check(Protocol.Pin(Protocol.NewPin()).Length == 16, "PIN contains 128 random bits");
@@ -41,9 +42,11 @@ static class SelfTest
             var found = await udp.ReceiveAsync(timeout.Token);
             Check(Discovery.Parse(found.Buffer, found.RemoteEndPoint.Address)?.Motd == "virtual-world", "Real IPv4 multicast discovery on simulated LAN");
         }
-        await EndToEnd(ct);
+        await EndToEnd(ct, IPAddress.IPv6Loopback, false);
+        await EndToEnd(ct, IPAddress.Loopback, false);
+        await EndToEnd(ct, IPAddress.Loopback, true);
         await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, "self-test-result.txt"),
-            $"LanPin virtual network test\nUTC: {DateTime.UtcNow:O}\nRuntime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\nTopology: active [::1] <TLS over IPv6> passive [::1] -> simulated Java TCP server 127.0.0.1\n" +
+            $"LanPin virtual network test\nUTC: {DateTime.UtcNow:O}\nRuntime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\nTopology: IPv6 / dual-stack IPv4 / IPv4-only TLS -> simulated Java TCP server 127.0.0.1\n" +
             string.Join("\n", results) + "\nLimit: no real Minecraft client or two-host Internet test was performed.\n", ct);
     }
     static async Task AuthTest(bool wrongPin, bool wrongBinding, CancellationToken ct)
@@ -77,10 +80,13 @@ static class SelfTest
         }
         finally { listener.Stop(); }
     }
-    static async Task EndToEnd(CancellationToken ct)
+    public static Task ThroughLink(IStreamLink a,IStreamLink b,CancellationToken ct)=>EndToEnd(ct,IPAddress.Loopback,false,_=>Task.FromResult(a),_=>Task.FromResult(b));
+    static async Task EndToEnd(CancellationToken ct, IPAddress peerAddress, bool ipv4Only,Func<CancellationToken,Task<IStreamLink>>? a=null,Func<CancellationToken,Task<IStreamLink>>? b=null)
     {
-        var gameServer = new TcpListener(IPAddress.Loopback, 0); gameServer.Start();
-        var probe = new TcpListener(IPAddress.IPv6Loopback, 0); probe.Start();
+        var testInterface = Environment.GetEnvironmentVariable("LANPIN_TEST_INTERFACE");
+        var nic = string.IsNullOrWhiteSpace(testInterface) ? new LanInterface("virtual-test-loopback", IPAddress.Loopback, IPAddress.Parse("255.0.0.0")) : LanInterface.All().Single(n => n.Address.ToString() == testInterface);
+        var gameServer = new TcpListener(nic.Address, 0); gameServer.Start();
+        var probe = new TcpListener(peerAddress, 0); probe.Start();
         int port = ((IPEndPoint)probe.LocalEndpoint).Port; probe.Stop();
         var trace = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var mapped = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -89,12 +95,12 @@ static class SelfTest
             var value = text.Split('→')[1].Split('（')[0].Trim();
             if (IPEndPoint.TryParse(value, out var ep)) mapped.TrySetResult(ep);
         }
-        var nic = new LanInterface("virtual-test-loopback", IPAddress.Loopback, IPAddress.Parse("255.0.0.0"));
-        var active = new Session(trace.Enqueue, Mapping); var passive = new Session(trace.Enqueue, _ => { });
+        var active = a==null?new Session(trace.Enqueue,Mapping):new Session(trace.Enqueue,Mapping,null,a);
+        var passive = b==null?new Session(trace.Enqueue,_=>{}):new Session(trace.Enqueue,_=>{},null,b);
         string pin = Protocol.NewPin();
-        Task activeTask = active.Share(pin, port, nic);
+        Task activeTask = active.Share(pin, port, nic, ipv4Only);
         int targetPort = ((IPEndPoint)gameServer.LocalEndpoint).Port;
-        Task passiveTask = passive.Join("::1", pin, port, nic);
+        Task passiveTask = passive.Join(peerAddress.ToString(), pin, port, nic);
         using var servers = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var echoes = new List<Task>();
         async Task EchoLoop()
@@ -131,7 +137,7 @@ static class SelfTest
         {
             localEndpoint = await mapped.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
             Check(true, "Automatic discovery -> passive control channel -> active proxy, without manual target");
-            Check(localEndpoint.Address.Equals(IPAddress.Loopback), "Remote world mapped to active-side local TCP listener");
+            Check(localEndpoint.Address.Equals(nic.Address), "Remote world mapped to active-side selected-interface TCP listener");
             async Task Player(int index)
             {
                 using var client = new TcpClient(AddressFamily.InterNetwork);
@@ -148,14 +154,15 @@ static class SelfTest
         catch (Exception e) { throw new Exception(e.Message + "\n" + string.Join("\n", trace), e); }
         finally
         {
+            servers.Cancel(); gameServer.Stop();
             await passive.DisposeAsync(); await active.DisposeAsync();
             try { await passiveTask; } catch { } try { await activeTask; } catch { }
-            servers.Cancel(); gameServer.Stop();
             try { await advertise; } catch (OperationCanceledException) { }
             try { await echoLoop; await Task.WhenAll(echoes); } catch (OperationCanceledException) { }
+            catch(IOException) when(servers.IsCancellationRequested) { }
         }
-        var rebound = new TcpListener(IPAddress.IPv6Loopback, port); rebound.Start(); rebound.Stop();
+        var rebound = new TcpListener(peerAddress, port); rebound.Start(); rebound.Stop();
         var reboundGame = new TcpListener(localEndpoint!); reboundGame.Start(); reboundGame.Stop();
-        Check(true, "Stop releases IPv6 listener and local game proxy port");
+        Check(true, $"Stop releases {peerAddress.AddressFamily} listener and game proxy (IPv4-only={ipv4Only})");
     }
 }
