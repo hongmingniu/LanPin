@@ -1,0 +1,21 @@
+name: Assemble audited Windows release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Reuse verified runtime entries and upload the complete ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v0.5.0 --repo hongmingniu/LanPin --pattern LanPin-v0.5.0-Windows-x64.zip
+          curl -fLSs https://raw.githubusercontent.com/hongmingniu/LanPin/main/release/apply_delta.py -o apply_delta.py
+          curl -fLSs https://raw.githubusercontent.com/hongmingniu/LanPin/main/release/v1.0.0.delta.gz -o v1.0.0.delta.gz
+          python3 apply_delta.py LanPin-v0.5.0-Windows-x64.zip v1.0.0.delta.gz LanPin-v1.0.0-Windows-x64.zip
+          echo '1ac026c2fb3fa5940f16bbb137df37f48fced4b4bf596df5b7564a7064b05abd  LanPin-v1.0.0-Windows-x64.zip' | sha256sum --check
+          gh release upload v1.0.0 LanPin-v1.0.0-Windows-x64.zip --repo hongmingniu/LanPin
