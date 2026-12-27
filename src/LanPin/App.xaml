@@ -1,4 +1,4 @@
-﻿<Application x:Class="LanPin.Desktop.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<Application x:Class="LanPin.Desktop.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <Application.Resources><ResourceDictionary>
   <ResourceDictionary.MergedDictionaries><XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/></ResourceDictionary.MergedDictionaries>
   <ResourceDictionary.ThemeDictionaries>
@@ -15,7 +15,7 @@
   <Color x:Key="SystemAccentColorDark1">#99502D</Color>
   <Color x:Key="SystemAccentColorDark2">#834326</Color>
   <Color x:Key="SystemAccentColorDark3">#6E381F</Color>
-  <Style x:Key="MacaronPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="Background" Value="#F4C5A8"/><Setter Property="Foreground" Value="#4A3529"/><Setter Property="BorderBrush" Value="#EAB796"/><Setter Property="CornerRadius" Value="12"/></Style>
+  <Style x:Key="MacaronPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}"><Setter Property="Background" Value="#FFCCAA"/><Setter Property="Foreground" Value="#402B1D"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="CornerRadius" Value="12"/></Style>
   <Style x:Key="QuietButtonStyle" TargetType="Button">
    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
    <Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="10,7"/>

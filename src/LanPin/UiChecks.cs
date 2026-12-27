@@ -40,6 +40,12 @@ static class UiChecks
         Check(window.StartButton is Button&&window.Drawer is SplitView,"Connections use native WinUI controls and SplitView");
         Check(!window.Drawer.IsPaneOpen,"Home starts with connection parameters hidden");
         window.SetPreviewAppearance(window.CurrentAppearance with{DesktopGlass=false});await Snapshot(window,Path.Combine(output,"01-home.png"));
+        Check(window.DockFits&&window.CountText=="0"&&!window.IsTiming,"Home dock fits and disconnected view has no session data");
+        window.PickRole(false);
+        Check(window.Drawer.IsPaneOpen&&window.RoleChoice.SelectedIndex==1&&window.ManualBox.IsEnabled,"Access shortcut selects the world-side form");
+        window.PickRole(true);
+        Check(window.RoleChoice.SelectedIndex==0&&window.PinBox.IsReadOnly,"Join shortcut returns to invitation generation");
+        window.ShowPage(2);await Snapshot(window,Path.Combine(output,"12-guide.png"));window.ShowPage(0);
         window.OpenConnectionDrawer();await Snapshot(window,Path.Combine(output,"02-connection.png"));
         Check(window.Drawer.IsPaneOpen&&window.ConnectionPane.Visibility==Visibility.Visible,"Primary action opens the connection pane");
         Check(window.PinBox.IsReadOnly&&window.StartButton.Content.ToString()!.Contains("生成分享"),"Joining player has a generated read-only PIN");
@@ -64,6 +70,7 @@ static class UiChecks
         if(!OperatingSystem.IsWindowsVersionAtLeast(10,0,22000))Check(window.Frame.HostActive,"Windows 10 uses the validated independent host-backdrop layer");
         window.SetPreviewAppearance(window.CurrentAppearance with{Theme="dark",DesktopGlass=false,ReduceMotion=false});await Task.Delay(200);
         Check(window.IsDark&&window.StateTitle.Foreground is SolidColorBrush darkText&&darkText.Color.R>160,"Dark theme updates the root and readable text resources");
+        Check(window.HomeButton.Content is StackPanel bar&&bar.Children[1] is TextBlock actionLabel&&actionLabel.Foreground is SolidColorBrush textInk&&textInk.Color.R<90,"Orange action keeps a dark label in the dark theme");
         await Snapshot(window,Path.Combine(output,"07-dark-home.png"));
         window.ShowPage(1);await Snapshot(window,Path.Combine(output,"08-dark-settings.png"));
         Check(new AppearanceStore(Path.Combine(output,"profile")).Load().Theme=="dark","Theme selection persists in the existing appearance profile");
@@ -75,7 +82,8 @@ static class UiChecks
         window.SetPreviewAppearance(new Appearance{Theme="dark",DesktopGlass=true});window.ShowPage(0);await Snapshot(window,Path.Combine(output,"09-dark-glass.png"));
         window.Frame.Update();if(window.Frame.Mode=="region")Check(window.Frame.CornersClipped(),"Native region excludes all four corners and retains the center");
         int updates=window.Frame.UpdateCount;for(int i=0;i<1000;i++)window.Frame.Update();Check(updates==window.Frame.UpdateCount,"Unchanged geometry avoids one thousand redundant native region updates");
-        double scale=NativeFrame.Scale(window);window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(980*scale),(int)(680*scale)));await Task.Delay(200);window.OpenConnectionDrawer();
+        double scale=NativeFrame.Scale(window);window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(980*scale),(int)(680*scale)));await Task.Delay(300);
+        Check(window.DockFits,"Small-window navigation and primary actions do not overlap");await Snapshot(window,Path.Combine(output,"13-small-home.png"));window.OpenConnectionDrawer();
         await Task.Delay(550);var point=window.StartButton.TransformToVisual(window.Root).TransformPoint(new Windows.Foundation.Point(0,0));
         Check(point.X>=0&&point.Y>=0&&point.X+window.StartButton.ActualWidth<=window.Root.ActualWidth+1&&point.Y+window.StartButton.ActualHeight<=window.Root.ActualHeight+1,"Primary action remains fully inside the smallest supported window");await Snapshot(window,Path.Combine(output,"05-small.png"));
         window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(1200*scale),(int)(800*scale)));window.SetPreviewAppearance(new Appearance{DesktopGlass=false});window.ShowPage(0);
@@ -107,11 +115,17 @@ static class UiChecks
             await WaitFor(()=>joiner.StateTitle.Text=="已安全连接"&&access.StateTitle.Text=="已安全连接",ct);Check(true,"Two WinUI window controllers pair through real IPv6 TLS");
             while(joiner.DiscoveredWorlds.Count==0||access.DiscoveredWorlds.Count==0){await Discovery.Announce(nic,"WinUI integration world",gamePort,ct);await Task.Delay(150,ct);}
             Check(joiner.DiscoveredWorlds.Count==1&&access.DiscoveredWorlds.Count==1,"Real Minecraft-format multicast populates both native world lists");
+            Check(joiner.CountText=="1"&&access.CountText=="1"&&joiner.IsTiming&&joiner.PathText.Text=="TCP 直连","Verified connection drives the route, stopwatch and both counters");
+            await Snapshot(joiner,Path.Combine(output,"14-connected.png"));await WaitFor(()=>joiner.ClockText!="00:00:00",ct);
+            Check(joiner.ClockText!="00:00:00"&&joiner.IsTiming,"Connection timer is active after authentication");
+            double ratio=NativeFrame.Scale(joiner);joiner.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(980*ratio),(int)(680*ratio)));await Task.Delay(300);
+            Check(joiner.DockFits,"Active session actions fit the smallest supported window");
+            await Snapshot(joiner,Path.Combine(output,"15-small-session.png"));
             var mapped=IPEndPoint.Parse(joiner.DiscoveredWorlds.Single().Endpoint);Check(mapped.Port!=gamePort&&mapped.Address.Equals(nic.Address),"World entry exposes the actual local tunnel endpoint");
             byte[] payload=RandomNumberGenerator.GetBytes(65536),received=new byte[payload.Length];var echo=Task.Run(async()=>{using var accepted=await game.AcceptTcpClientAsync(ct);var data=new byte[payload.Length];var stream=accepted.GetStream();await stream.ReadExactlyAsync(data,ct);await stream.WriteAsync(data,ct);},ct);
             using(var client=new TcpClient(AddressFamily.InterNetwork)){await client.ConnectAsync(mapped,ct);var stream=client.GetStream();await stream.WriteAsync(payload,ct);await stream.ReadExactlyAsync(received,ct);}await echo;Check(payload.AsSpan().SequenceEqual(received),"WinUI-started tunnel forwards exact game TCP payload bytes");
             await joiner.StopAsync();await access.StopAsync();Check(joiner.PinBox.Text.Length==0&&access.PinBox.Text.Length==0&&!joiner.CopyButton.IsEnabled&&joiner.DiscoveredWorlds.Count==0&&access.DiscoveredWorlds.Count==0,"Stop clears PIN, sharing actions and world lists in both WinUI windows");
-            probe=new TcpListener(IPAddress.IPv6Loopback,port);probe.Start();probe.Stop();Check(true,"Stop releases the IPv6 listening port");
+            Check(!joiner.IsTiming&&joiner.CountText=="0"&&joiner.ClockText=="00:00:00","Disconnect clears live overview metrics");probe=new TcpListener(IPAddress.IPv6Loopback,port);probe.Start();probe.Stop();Check(true,"Stop releases the IPv6 listening port");
         }
         finally{await joiner.StopAsync();await access.StopAsync();game.Stop();joiner.Close();access.Close();}
     }
