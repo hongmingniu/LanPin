@@ -14,9 +14,9 @@ jobs:
           GH_REPO: hongmingniu/LanPin
         run: |
           set -euo pipefail
-          tag=v1.1.0-preview.1
-          file=LanPin-1.1-preview.1-Windows-x64.zip
-          expected=c1c41fb7c1251f02c7da07aec3546525b197390dfb43d3567fb6f3eaf9a3e7cb
+          tag=v1.1.0-preview.2
+          file=LanPin-1.1-preview.2-Windows-x64.zip
+          expected=a2bfe1e890c49713bec0893cc0f7981466587d41c28ed947376f189ba2ec3607
           test "$(gh release view "$tag" --json isDraft,isPrerelease --jq '.isDraft and .isPrerelease')" = true
           curl --proto '=https' --fail --silent --show-error --retry 3 --max-time 480 "https://www.kwaima.cn/projects/lanpin/files/$file" --output "$file"
           echo "$expected  $file" | sha256sum --check
