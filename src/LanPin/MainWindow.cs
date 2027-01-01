@@ -53,7 +53,7 @@ public sealed partial class MainWindow:Window
     internal readonly Slider ShadeSlider=new(){Header="磨砂遮罩",Minimum=.2,Maximum=.8,StepFrequency=.01};
     internal readonly Slider BlendSlider=new(){Header="毛玻璃中的背景图混合",Minimum=0,Maximum=.8,StepFrequency=.01};
     internal readonly Slider PanelSlider=new(){Header="抽屉不透明度",Minimum=.4,Maximum=.95,StepFrequency=.01};
-    internal readonly ComboBox PaletteChoice=new(){Header="默认色调",HorizontalAlignment=HorizontalAlignment.Stretch};
+    internal readonly ComboBox PaletteChoice=new(){Header="默认背景色调",HorizontalAlignment=HorizontalAlignment.Stretch};
     readonly List<Border> surfaceCards=[];
     readonly Grid pages=new(),home=new(),settings=new(),guide=new();
     internal readonly ComboBox ThemeChoice=new(){Header="主题",HorizontalAlignment=HorizontalAlignment.Stretch};
@@ -173,7 +173,7 @@ public sealed partial class MainWindow:Window
     void BuildSettings()
     {
         ThemeChoice.ItemsSource=new[]{"跟随系统","浅色","深色"};ThemeChoice.SelectionChanged+=(_,_)=>ReadAppearance();
-        PaletteChoice.Items.Add("海盐奶蓝");PaletteChoice.Items.Add("奶油橙");PaletteChoice.Items.Add("晴空蓝");
+        PaletteChoice.Items.Add("落日");PaletteChoice.Items.Add("晨光");PaletteChoice.Items.Add("晴昼");
         var choose=Action("选择背景图片",async(_,_)=>{var picker=new FileOpenPicker();WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));foreach(var type in new[]{".png",".jpg",".jpeg",".bmp"})picker.FileTypeFilter.Add(type);var file=await picker.PickSingleFileAsync();if(file!=null)await ImportWallpaperAsync(file.Path);});
         var reset=Action("恢复默认背景",(_,_)=>ResetWallpaper());
         BuildOptions(choose,reset);
@@ -350,8 +350,8 @@ public sealed partial class MainWindow:Window
             double density=Math.Clamp(appearance.Shade/.45,0,1.7);veil.Background=new SolidColorBrush(tint);veil.Opacity=glass?Math.Clamp((dark?.36:.64)*density,0,.90):0;
             PaintBackground();UpdateValues();
             WallpaperImage.Opacity=appearance.DesktopGlass?appearance.WallpaperBlend:1;WallpaperImage.Stretch=appearance.FitInside?Stretch.Uniform:Stretch.UniformToFill;
-            MaterialStatus.Text=Frame.Material switch{"host"=>"当前材质　桌面毛玻璃","acrylic"=>"当前材质　桌面亚克力",_=>"普通背景"};WallpaperName.Text=appearance.Wallpaper==null?"默认山景 · 支持拖入 PNG、JPG 或 BMP":"自定义图片已保存在本机";
-            foreach(var card in surfaceCards){card.Background=new SolidColorBrush(dark?Color.FromArgb(222,33,48,66):Color.FromArgb(221,255,255,255));card.BorderBrush=new SolidColorBrush(dark?Color.FromArgb(35,255,255,255):Color.FromArgb(170,255,255,255));}
+            MaterialStatus.Text=Frame.Material switch{"host"=>"当前材质　桌面毛玻璃","acrylic"=>"当前材质　桌面亚克力",_=>"普通背景"};RefreshSceneChoice();
+            foreach(var card in surfaceCards){card.Background=new SolidColorBrush(dark?Color.FromArgb(239,24,38,53):Color.FromArgb(239,250,252,254));card.BorderBrush=new SolidColorBrush(dark?Color.FromArgb(35,255,255,255):Color.FromArgb(170,255,255,255));}
             paneBrush.TintColor=tint;paneBrush.FallbackColor=tint;paneBrush.TintOpacity=appearance.PanelOpacity;Drawer.PaneBackground=paneBrush;logOverlay.Background=new SolidColorBrush(tint);
             if(appearance.ReduceMotion){foreach(var button in motionButtons){var b=ElementCompositionPreview.GetElementVisual(button);b.StopAnimation("Opacity");b.StopAnimation("Scale");b.Opacity=1;b.Scale=Vector3.One;}var visual=ElementCompositionPreview.GetElementVisual(pages);visual.StopAnimation("Translation");visual.StopAnimation("Opacity");visual.Properties.InsertVector3("Translation",Vector3.Zero);visual.Opacity=1;}
         }
@@ -359,14 +359,13 @@ public sealed partial class MainWindow:Window
     }
     internal async Task ImportWallpaperAsync(string path)
     {
-        try{var imported=await store.ImportAsync(path);photo=imported.Photo;appearance=appearance with{Wallpaper=imported.Path};await RefreshWallpaperAsync();ApplyAppearance();SaveAppearance();}
+        try{var imported=await store.ImportAsync(path);photo=imported.Photo;appearance=appearance with{Wallpaper=imported.Path,BuiltInScene=null};await RefreshWallpaperAsync();ApplyAppearance();SaveAppearance();}
         catch(Exception ex){if(Preview)throw;Notify("无法使用这张图片："+ex.Message);}
     }
-    internal void ResetWallpaper(){wallpaperGeneration++;photo=null;WallpaperImage.Source=null;appearance=appearance with{Wallpaper=null};ApplyAppearance();SaveAppearance();}
+    internal void ResetWallpaper(){wallpaperGeneration++;photo=null;WallpaperImage.Source=null;appearance=appearance with{Wallpaper=null,BuiltInScene=null};ApplyAppearance();SaveAppearance();}
     internal async Task RefreshWallpaperAsync()
     {int generation=++wallpaperGeneration;var current=photo;if(current==null)return;try{var bitmap=await current.ToBitmapAsync(appearance.Blur);if(!closed&&generation==wallpaperGeneration)WallpaperImage.Source=bitmap;}catch(Exception ex){if(!closed)Notify("背景处理失败："+ex.Message);}}
     internal void SetPreviewAppearance(Appearance value)
     {bool wasReady=ready;ready=false;appearance=value.Validated();SetAppearanceControls();ready=wasReady;ApplyAppearance();SaveAppearance();}
     void SaveAppearance(){try{store.Save(appearance);}catch{Notify("外观设置暂时无法保存，请检查本机数据目录。");}}
 }
-

@@ -2,7 +2,7 @@
 
 在 Windows 上和朋友一起玩 Minecraft Java 版。LanPin 把朋友对局域网开放的存档显示在你的多人游戏列表中，无需安装虚拟网卡。
 
-[下载 1.1 预览版](https://github.com/hongmingniu/LanPin/releases/tag/v1.1.0-preview.1) · [下载 1.0 正式版](https://github.com/hongmingniu/LanPin/releases/tag/v1.0.0) · [官网与宣传片](https://www.kwaima.cn/projects/lanpin/) · [历史版本](https://github.com/hongmingniu/LanPin/releases)
+[下载 1.1 预览版](https://github.com/hongmingniu/LanPin/releases/tag/v1.1.0-preview.2) · [下载 1.0 正式版](https://github.com/hongmingniu/LanPin/releases/tag/v1.0.0) · [官网与宣传片](https://www.kwaima.cn/projects/lanpin/) · [历史版本](https://github.com/hongmingniu/LanPin/releases)
 
 适用于 Windows 10 22H2 和 Windows 11 x64。完整解压 ZIP，运行根目录的 \`LanPin.exe\`。已包含 .NET 10 和 WinUI 运行文件，程序尚未签名。
 
@@ -10,7 +10,7 @@
 
 - 在首页选择「加入世界」或「接入存档」。底部导航可打开存档列表、外观、指南和日志。
 - 连接成功后显示传输路径、连接时长与发现的存档数量。计时从身份验证成功后开始。
-- 默认山景随浅色或深色主题变化，支持跟随系统、桌面毛玻璃、自定义图片和减少动效。图片只保存在本机。
+- 针叶林光影铺满首页。打开「外观」可预览晨光、晴昼、落日与星夜，或导入自己的图片。
 - 连接协议沿用 1.0，已有协调服务无需升级。
 
 ## 怎么联机
@@ -31,7 +31,7 @@
 
 游戏连接使用端到端 TLS 和证书绑定的 PIN 验证。UDP 打洞仍为实验功能，实际延迟受网络影响。默认配对等待 10 分钟，协调服务的房间上限为 1 小时，中继累计上限为 256 MiB。中途断线后需手动重连。
 
-[1.1 使用说明](docs/LanPin-1.1-preview.1-使用说明.txt) · [1.1 验证范围](docs/LanPin-1.1-preview.1-验证范围.txt) · [自建协调服务](server/README.md) · [1.0 使用说明](docs/LanPin-1.0-使用说明.txt)
+[1.1 使用说明](docs/LanPin-1.1-preview.2-使用说明.txt) · [1.1 验证范围](docs/LanPin-1.1-preview.2-验证范围.txt) · [自建协调服务](server/README.md) · [1.0 使用说明](docs/LanPin-1.0-使用说明.txt)
 
 ## 验证范围
 
@@ -48,3 +48,5 @@ dotnet run --project tests/LanPin.Tests.csproj -c Release
 
 自测默认使用回环；系统不支持回环组播时，可设置 `LANPIN_TEST_INTERFACE` 为本机选定网卡的 IPv4。测试会临时监听模拟游戏端口，并在结束后释放。
 源码适用 GPL v3.0；WinUI、运行库、HarmonyOS Sans 及其他组件保留各自许可与版权。见 LICENSE 与 src/LanPin/Licenses。
+
+内置截图按窗口比例裁切，叠加文字渐变。来源与 CC BY 4.0 许可见 src/LanPin/Licenses/Taiga-CC-BY-4.0.txt。

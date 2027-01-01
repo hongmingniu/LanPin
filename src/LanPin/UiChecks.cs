@@ -41,6 +41,18 @@ static class UiChecks
         Check(!window.Drawer.IsPaneOpen,"Home starts with connection parameters hidden");
         window.SetPreviewAppearance(window.CurrentAppearance with{DesktopGlass=false});await Snapshot(window,Path.Combine(output,"01-home.png"));
         Check(window.DockFits&&window.CountText=="0"&&!window.IsTiming,"Home dock fits and disconnected view has no session data");
+        foreach (string key in new[] { "sunrise", "noon", "sunset", "night" })
+        {
+            window.ChooseScene(key);
+            Check(new AppearanceStore(Path.Combine(output, "profile")).Load().BuiltInScene == key,
+                "Built-in scene persists: " + key);
+            await Snapshot(window, Path.Combine(output, key + ".png"));
+        }
+        window.ShowPage(1);
+        await Snapshot(window, Path.Combine(output, "scene-choices.png"));
+        window.ShowPage(0);
+        window.ResetWallpaper();
+        Check(window.CurrentAppearance.BuiltInScene == null, "Reset restores the default landscape");
         window.PickRole(false);
         Check(window.Drawer.IsPaneOpen&&window.RoleChoice.SelectedIndex==1&&window.ManualBox.IsEnabled,"Access shortcut selects the world-side form");
         window.PickRole(true);
@@ -75,7 +87,7 @@ static class UiChecks
         window.ShowPage(1);await Snapshot(window,Path.Combine(output,"08-dark-settings.png"));
         Check(new AppearanceStore(Path.Combine(output,"profile")).Load().Theme=="dark","Theme selection persists in the existing appearance profile");
         window.SetPreviewAppearance(window.CurrentAppearance with{Theme="light"});await Task.Delay(200);
-        Check(!window.IsDark&&window.StateTitle.Foreground is SolidColorBrush lightText&&lightText.Color.R<100,"Light theme restores readable light-surface text resources");
+        Check(!window.IsDark&&window.StateTitle.Foreground is SolidColorBrush lightText&&lightText.Color.R>160,"Light theme keeps readable text over the full-window scene");
         int moves=window.EntranceAnimations;window.ShowPage(0);Check(window.EntranceAnimations>moves&&window.LastMotionMilliseconds==250,"Page changes run a native 250 ms eased entrance animation");
         Check(window.MotionButtonCount>=10,"Shell and connection buttons have pointer and press motion hooks");
         window.SetPreviewAppearance(window.CurrentAppearance with{ReduceMotion=true});moves=window.EntranceAnimations;window.ShowPage(1);Check(window.EntranceAnimations==moves&&window.LastMotionMilliseconds==0,"Reduced-motion preference suppresses custom entrance animations");

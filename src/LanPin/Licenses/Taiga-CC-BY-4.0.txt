@@ -1,0 +1,9 @@
+Minecraft Taiga Dynamic Wallpaper — ashie404 (TheJSHuA)
+https://github.com/ashie404/mc-taiga-dynamic-wallpaper/tree/ad64ada5500a14f9048a7c80aa3869c8d093c8b3
+Source files: contents/images/sunrise.png, noon.png, sunset.png, night.png
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+The source PNG files are unchanged. LanPin scales and crops for display, with a readability overlay.
+Screenshots: Minecraft 1.14.4, Raspberry Shaders Public v2, F8thful resource pack.
+The original author adjusted the colour temperature of sunrise and sunset.
+No endorsement by the artist or game publisher is implied.

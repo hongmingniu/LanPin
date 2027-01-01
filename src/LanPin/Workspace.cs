@@ -34,7 +34,58 @@ public sealed partial class MainWindow
 
     readonly Grid dock=new();
     int pageIndex;
-    bool? nightArt;
+    string? activeArtwork;
+    static readonly (string Key, string Label)[] Scenes = [
+        ("sunrise", "晨光"), ("noon", "晴昼"), ("sunset", "落日"), ("night", "星夜")
+    ];
+    readonly List<Border> sceneBorders = [];
+    internal void ChooseScene(string key)
+    {
+        if (!Scenes.Any(scene => scene.Key == key)) return;
+        wallpaperGeneration++;
+        photo = null;
+        WallpaperImage.Source = null;
+        appearance = appearance with { Wallpaper = null, BuiltInScene = key };
+        ApplyAppearance();
+        SaveAppearance();
+    }
+    Grid SceneChoices()
+    {
+        var choices = Columns(Star, Star, Star, Star);
+        choices.ColumnSpacing = 8;
+        foreach (var (key, label) in Scenes)
+        {
+            var preview = new Image {
+                Source = new BitmapImage { DecodePixelWidth = 260, UriSource = new Uri($"ms-appx:///Assets/Taiga/{key}.png") },
+                Height = 46, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            var outline = new Border { Child = preview, CornerRadius = new(6), BorderThickness = new(2) };
+            sceneBorders.Add(outline);
+            var caption = Text(label, 12);
+            caption.HorizontalAlignment = HorizontalAlignment.Center;
+            var stack = Stack(outline, caption);
+            stack.Spacing = 4;
+            var button = Action(label, (_,_) => ChooseScene(key));
+            button.Content = stack;
+            button.HorizontalAlignment = HorizontalAlignment.Stretch;
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.Padding = new Thickness(1);
+            button.MinWidth = 0;
+            button.Height = 80;
+            Name(button, "针叶林 · " + label);
+            Column(choices, button, sceneBorders.Count - 1);
+        }
+        return choices;
+    }
+    void RefreshSceneChoice()
+    {
+        string? selected = appearance.Wallpaper == null ? CurrentScene : null;
+        for (int i = 0; i < sceneBorders.Count; i++)
+            sceneBorders[i].BorderBrush = Scenes[i].Key == selected ? accent : null;
+        WallpaperName.Text = appearance.Wallpaper != null ? "自定义图片已保存在本机" :
+            selected == null ? "支持拖入 PNG、JPG 或 BMP" :
+            "针叶林 · " + Scenes.First(item => item.Key == selected).Label;
+    }
     internal string ClockText=>elapsed.Text;
     internal string SessionTime {
         get {
@@ -146,6 +197,7 @@ public sealed partial class MainWindow
         {
             button.Height=48;button.Padding=new(16,0,16,0);button.CornerRadius=new(24);button.BorderThickness=new(0);dockActions.Children.Add(button);
         }
+        accessButton.Background=Brush("#54202F3D");
         LabelButton(HomeButton,"\uE768","加入世界");
         UpdateWorldCount();RefreshLiveStatus();
         Root.SizeChanged+=(_,e)=>{
@@ -164,31 +216,68 @@ public sealed partial class MainWindow
         ((Grid)tabs[selected].Content).Children.Add(activeMarker);
         for(int i=0;i<tabs.Count;i++){
             var on=i==selected;tabLabels[i].FontWeight=on?FontWeights.Bold:FontWeights.Normal;
-            tabs[i].Opacity=on?1:.78;
+            tabs[i].Opacity=on || pageIndex==0 ? 1 : .78;
         }
         PaintBackground();
     }
+    string CurrentScene => appearance.BuiltInScene ?? (IsDark ? "night" : appearance.Palette switch
+    {
+        "Dusk" => "sunrise",
+        "Slate" => "noon",
+        _ => "sunset"
+    });
+
     void PaintBackground()
     {
         bool dark=IsDark;bool picture=photo!=null;
-        if(nightArt!=dark)
+        var scene = CurrentScene;
+        if (!picture && activeArtwork != scene)
         {
-            nightArt=dark;
-            panorama.Source=new SvgImageSource(new Uri("ms-appx:///Assets/"+(dark?"Dusk":"Dawn")+".svg")){RasterizePixelWidth=2200};
+            activeArtwork = scene;
+            panorama.Source = new BitmapImage(new Uri($"ms-appx:///Assets/Taiga/{scene}.png"));
         }
-        panorama.Visibility=picture||pageIndex!=0?Visibility.Collapsed:Visibility.Visible;
-        panorama.Opacity=appearance.DesktopGlass?.76:1;
-        var backdrop=dark?"#101B2B":"#F4F8FC";
-        if(!dark&&appearance.Palette=="Dusk")backdrop="#FFF5ED";
-        var c=Brush(backdrop).Color;
-        Color Tint(byte alpha)=>Color.FromArgb(alpha,c.R,c.G,c.B);
-        var gradient=new LinearGradientBrush{StartPoint=new(0,0),EndPoint=new(0,1)};
-        void Add(double stop,byte opacity)=>gradient.GradientStops.Add(new(){Color=Tint(opacity),Offset=stop});
-        Add(0,picture?(byte)220:(byte)16);Add(.18,0);Add(.43,0);Add(.53,48);
-        Add(.64,215);Add(.67,255);Add(.70,255);Add(.77,244);Add(1,236);
-        wash.Background=gradient;wash.Opacity=pageIndex==0?1:.93;
-        if(pageIndex!=0)wash.Background=new SolidColorBrush(Tint(picture?(byte)229:(byte)132));
-        accent.Color=Brush(dark?"#A6CDF2":"#315F88").Color;muted.Color=Brush(dark?"#BCCDE0":"#475E78").Color;
+        panorama.Stretch = appearance.FitInside ? Stretch.Uniform : Stretch.UniformToFill;
+        panorama.Visibility = picture ? Visibility.Collapsed : Visibility.Visible;
+        panorama.Opacity = appearance.DesktopGlass ? .78 + .275 * appearance.WallpaperBlend : 1;
+        var homeTheme = pageIndex <= 1 ? ElementTheme.Dark : ElementTheme.Default;
+        titleRegion.RequestedTheme = homeTheme;
+        home.RequestedTheme = homeTheme;
+        dock.RequestedTheme = homeTheme;
+        if (pageIndex <= 1)
+        {
+            // Keep the middle of the scene clear. Only the two control areas need shading.
+            var shade = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
+            void Stop(double position, byte opacity)
+            {
+                shade.GradientStops.Add(new GradientStop {
+                    Offset = position, Color = Color.FromArgb(opacity, 7, 16, 25)
+                });
+            }
+            Stop(0, 192);
+            Stop(.115, pageIndex == 1 ? (byte)151 : (byte)36);
+            Stop(.24, pageIndex == 1 ? (byte)59 : (byte)0);
+            Stop(.49, 0);
+            Stop(.71, 131);
+            Stop(.87, 209);
+            Stop(1, 232);
+            wash.Background = shade;
+            accent.Color = Brush(scene switch {
+                "sunrise" => "#FFE1A3", "noon" => "#ABE8EC",
+                "night" => "#ADCEFF", _ => "#FFC694"
+            }).Color;
+            muted.Color = Brush("#E4EDF2").Color;
+            if (pageIndex == 1)
+            {
+                muted.Color = Brush(dark ? "#D4E2EA" : "#425369").Color;
+                accent.Color = Brush("#AEDBFF").Color;
+            }
+            return;
+        }
+
+        var surface = Brush(dark ? "#101B2B" : appearance.Palette == "Dusk" ? "#FFF5ED" : "#EDF4FA").Color;
+        wash.Background = new SolidColorBrush(Color.FromArgb(215, surface.R, surface.G, surface.B));
+        accent.Color = Brush(dark ? "#A6CDF2" : "#315F88").Color;
+        muted.Color = Brush(dark ? "#BCCDE0" : "#475E78").Color;
     }
     void RefreshLiveStatus()
     {
@@ -225,15 +314,19 @@ public sealed partial class MainWindow
     }
     void BuildOptions(Button choose,Button reset)
     {
-        var theme=Stack(Heading("显示",20),ThemeChoice,PaletteChoice,GlassToggle,MaterialStatus);
+        var theme=Stack(Heading("显示",20),ThemeChoice,GlassToggle,MaterialStatus);
         MaterialStatus.Foreground=muted;WallpaperName.Foreground=muted;
         var files=Horizontal(8);files.Children.Add(choose);files.Children.Add(reset);choose.Style=(Style)Application.Current.Resources["DefaultButtonStyle"];
-        var background=Stack(Heading("背景图片",20),files,WallpaperName,FitCheck);background.Spacing=12;
+        var source = Text("针叶林光影 · ashie404 · CC BY 4.0", 11);
+        source.Foreground = muted;
+        var background=Stack(Heading("背景图片",20),SceneChoices(),source,files,WallpaperName,FitCheck);
+        background.Spacing=8;
         var details=Stack(Heading("透明度与动效",20),SliderWithValue(BlendSlider),SliderWithValue(BlurSlider),SliderWithValue(ShadeSlider),SliderWithValue(PanelSlider),MotionCheck);
         var columns=Columns(Star,Star);columns.ColumnSpacing=16;
         var first=Stack(Card(theme),Card(background));var second=Card(details);second.VerticalAlignment=VerticalAlignment.Top;
         Column(columns,first,0);Column(columns,second,1);
-        var all=Stack(Heading("外观",32),columns);settings.Children.Add(Scroller(all));
+        var heading=Heading("外观",32);heading.Foreground=Brush("#FFFFFF");
+        var all=Stack(heading,columns);settings.Children.Add(Scroller(all));
     }
     void BuildGuide()
     {

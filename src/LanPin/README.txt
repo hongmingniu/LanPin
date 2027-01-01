@@ -1,9 +1,9 @@
-LanPin 1.1 预览版 1
+LanPin 1.1 预览版 2
 
 运行
 Windows 10 22H2 / Windows 11 x64。完整解压后运行 LanPin.exe，不要只复制 EXE。
 随附 .NET 10 与 WinUI 运行文件，无需另外安装运行库。本程序尚未代码签名。
-默认浅色马卡龙配色，提供海盐奶蓝、奶油橙、晴空蓝。保留深色、浅色、系统主题、自定义背景、桌面玻璃、自绘标题栏和原生窗口操作。
+在「外观」里选择晨光、晴昼、落日或星夜，也可以导入自己的图片。选择会保存在本机。
 
 连接方式
 自动连接：通过协调服务配对，尝试 IPv4 UDP 打洞；建立连接前打洞失败则选用中继。
@@ -57,3 +57,5 @@ LanPin.exe --self-test：基础网络自测；--ui-check <目录>：隔离配置
 Microsoft 运行库、WinUI 及其他随附组件适用各自许可，见 Licenses。
 本应用使用未修改的 HarmonyOS Sans 字体，Copyright 2021 Huawei Device Co., Ltd.
 完整许可、版权和第三方声明保留于 LICENSE 与 Licenses 目录。
+
+内置截图按窗口比例裁切，叠加文字渐变。来源与 CC BY 4.0 许可见 Licenses/Taiga-CC-BY-4.0.txt。
